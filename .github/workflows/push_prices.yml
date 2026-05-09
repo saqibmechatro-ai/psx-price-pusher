@@ -1,0 +1,27 @@
+name: PSX Price Pusher
+
+on:
+  schedule:
+    # Har 5 minute mein chalega
+    - cron: '*/5 * * * *'
+  workflow_dispatch:  # Manual run bhi kar sakte ho
+
+jobs:
+  push-prices:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install aiohttp beautifulsoup4 lxml
+
+      - name: Fetch PSX prices and push to Cloud API
+        env:
+          CLOUD_API_URL: ${{ secrets.CLOUD_API_URL }}
+          API_KEY: ${{ secrets.API_KEY }}
+        run: python pusher.py
