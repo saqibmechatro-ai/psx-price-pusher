@@ -2,14 +2,26 @@ name: PSX Price Pusher
 
 on:
   schedule:
-    # Har 25 minute mein trigger (GitHub Actions backup)
-    - cron: '*/25 * * * *'
-  workflow_dispatch:  # Manual run bhi kar sakte ho
+    - cron: '0 4 * * 1-5'
+    - cron: '0 5 * * 1-5'
+    - cron: '0 6 * * 1-5'
+    - cron: '0 7 * * 1-5'
+    - cron: '0 8 * * 1-5'
+    - cron: '0 9 * * 1-5'
+    - cron: '0 10 * * 1-5'
+    - cron: '0 11 * * 1-5'
+    - cron: '0 12 * * 1-5'
+    - cron: '0 13 * * 1-5'
+    - cron: '0 14 * * 1-5'
+    - cron: '0 15 * * 1-5'
+    - cron: '0 16 * * 1-5'
+    - cron: '0 17 * * 1-5'
+  workflow_dispatch:
 
 jobs:
   push-prices:
     runs-on: ubuntu-latest
-    timeout-minutes: 28  # 28 minute tak chalega
+    timeout-minutes: 62
 
     steps:
       - uses: actions/checkout@v4
@@ -22,7 +34,7 @@ jobs:
       - name: Install dependencies
         run: pip install aiohttp beautifulsoup4 lxml
 
-      - name: Run price pusher loop (25 minutes)
+      - name: Run price pusher loop (55 minutes)
         env:
           CLOUD_API_URL: ${{ secrets.CLOUD_API_URL }}
           API_KEY: ${{ secrets.API_KEY }}
