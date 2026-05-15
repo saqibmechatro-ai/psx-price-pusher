@@ -155,7 +155,7 @@ def parse_html(html: str) -> dict:
 async def push_to_cloud(quotes: dict) -> bool:
     if not quotes or not CLOUD_API_URL:
         return False
-    url = f"{CLOUD_API_URL}/api/v1/internal/push-prices"
+    url = f"{CLOUD_API_URL}/api/v1/stocks/internal/push-prices"
     headers = {
         "X-API-Key":    API_KEY,
         "Content-Type": "application/json",
