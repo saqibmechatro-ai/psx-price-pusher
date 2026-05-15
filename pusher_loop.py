@@ -22,8 +22,8 @@ CLOUD_API_URL = os.environ.get("CLOUD_API_URL", "").rstrip("/")
 API_KEY       = os.environ.get("API_KEY", "")
 PSX_URL       = "https://dps.psx.com.pk/market-watch"
 
-LOOP_DURATION = 25 * 60   # 25 minute tak chalao
-INTERVAL      = 5  * 60   # har 5 minute mein
+LOOP_DURATION = 55 * 60   # 55 minute
+INTERVAL      = 5  * 60   # har 5 minute
 
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
