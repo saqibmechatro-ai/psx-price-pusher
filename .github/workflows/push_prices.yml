@@ -2,8 +2,8 @@ name: PSX Price Pusher
 
 on:
   schedule:
-    # Har 30 minute mein trigger (GitHub Actions backup)
-    - cron: '*/30 * * * *'
+    # Har 25 minute mein trigger (GitHub Actions backup)
+    - cron: '*/25 * * * *'
   workflow_dispatch:  # Manual run bhi kar sakte ho
 
 jobs:
