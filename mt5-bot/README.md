@@ -10,7 +10,7 @@ You need MT5 for Windows, or a Windows VPS. The phone app cannot run bots.
 
 1. In MT5, choose **File > Open Data Folder**, then open `MQL5/Experts`.
 2. Copy `TrendBot.mq5` there.
-3. Double-click it to open MetaEditor, then press **F7**. It should report 0 errors.
+3. Double-click it to open MetaEditor, then press **F7**. It should report 0 errors. The code has not been through MetaEditor yet, so if you see errors, they need fixing before you go further.
 4. Back in MT5, right-click **Expert Advisors** in the Navigator and choose **Refresh**.
 
 ## Backtest first
