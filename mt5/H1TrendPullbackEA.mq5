@@ -8,7 +8,7 @@
 //|   calculations use PERIOD_H1 explicitly.                         |
 //+------------------------------------------------------------------+
 #property copyright "H1TrendPullbackEA"
-#property version   "1.00"
+#property version   "1.01"
 #property description "H1 EMA/ADX/RSI trend pullback, ATR stops, risk-based lots."
 
 #include <Trade\Trade.mqh>
@@ -92,11 +92,22 @@ bool     g_dayNetDirty= true;
 datetime g_breachSince= 0;      // first time the daily limit was seen as breached
 datetime g_stopDay    = 0;      // server day on which trading was stopped
 
+// Totals for the summary printed when the EA stops
+int      g_cntBars = 0, g_cntSkipped = 0, g_cntRead = 0, g_cntTrend = 0;
+int      g_cntAdx = 0, g_cntRsi = 0, g_cntSignals = 0, g_cntOrders = 0;
+string   g_lastProblem = "none";
+
 #define MAX_SEND_TRIES 3
 
 //+------------------------------------------------------------------+
 //| Helpers                                                          |
 //+------------------------------------------------------------------+
+void LogProblem(const string text)
+  {
+   g_lastProblem = text;
+   Log(text);
+  }
+
 void Log(const string text)
   {
    Print("[", _Symbol, " #", MagicNumber, "] ", text);
@@ -269,6 +280,9 @@ void OnDeinit(const int reason)
    ReleaseHandle(g_hAdx);
    ReleaseHandle(g_hRsi);
    ReleaseHandle(g_hAtr);
+   Log(StringFormat("SUMMARY: H1 bars %d, skipped %d, read %d | passed trend %d > ADX %d > RSI %d > pullback (signals) %d | orders %d",
+                    g_cntBars, g_cntSkipped, g_cntRead, g_cntTrend, g_cntAdx, g_cntRsi, g_cntSignals, g_cntOrders));
+   Log("SUMMARY: last problem: " + g_lastProblem);
    Log("Stopped, reason code " + (string)reason);
   }
 
@@ -291,6 +305,8 @@ void OnTick()
       g_barDone    = firstSeen;     // unknown history at start: wait for the next bar
       g_sendTries  = 0;
       g_waitReason = "";
+      if(!firstSeen)
+         g_cntBars++;
      }
    if(g_barDone)
       return;
@@ -299,7 +315,8 @@ void OnTick()
    if(TimeCurrent() - g_barTime > MaxEntryDelaySeconds)
      {
       g_barDone = true;
-      Log("Bar skipped: entry window passed" + (g_waitReason == "" ? "" : " (" + g_waitReason + ")"));
+      g_cntSkipped++;
+      LogProblem("Bar skipped: entry window passed" + (g_waitReason == "" ? "" : " (" + g_waitReason + ")"));
       return;
      }
    g_barDone = EvaluateBar(dailyStop);
@@ -339,7 +356,7 @@ bool EvaluateBar(const bool dailyStop)
    string why = "";
    if(!TradingPermitted(why))
      {
-      Log("No entry: " + why);
+      LogProblem("No entry: " + why);
       return true;
      }
    if(!PositionSlotFree(why))
@@ -377,6 +394,8 @@ bool WithinTradingHours()
 
 bool TradingPermitted(string &why)
   {
+   if(MQLInfoInteger(MQL_TESTER))
+      return true;                  // there is no live server connection in the tester
    if(!TerminalInfoInteger(TERMINAL_CONNECTED))
       why = "terminal is not connected to the broker";
    else if(!TerminalInfoInteger(TERMINAL_TRADE_ALLOWED))
@@ -456,14 +475,6 @@ bool ReadSignal(int &direction, double &atr, string &info)
       info = StringFormat("only %d H1 bars loaded, %d needed", bars, 2 * EmaSlowPeriod);
       return false;
      }
-   if(BarsCalculated(g_hEmaFast) < bars || BarsCalculated(g_hEmaMid) < bars ||
-      BarsCalculated(g_hEmaSlow) < bars || BarsCalculated(g_hAdx) < bars ||
-      BarsCalculated(g_hRsi) < bars || BarsCalculated(g_hAtr) < bars)
-     {
-      info = "indicators are still calculating";
-      return false;
-     }
-
    int count = MathMax(PullbackLookback, 2);
    MqlRates rates[];
    double emaFast[], emaMid[], emaSlow[], adx[], rsi[], atrBuf[];
@@ -474,6 +485,17 @@ bool ReadSignal(int &direction, double &atr, string &info)
       !ReadBuffer(g_hRsi, 2, rsi) || !ReadBuffer(g_hAtr, 1, atrBuf) || atrBuf[0] <= 0.0)
      {
       info = "price or indicator data is not ready";
+      return false;
+     }
+   // Live only, and only AFTER the copies above: the Strategy Tester calculates an
+   // indicator when its buffer is read, so waiting for BarsCalculated before
+   // reading would block every bar of a backtest.
+   if(!MQLInfoInteger(MQL_TESTER) &&
+      (BarsCalculated(g_hEmaFast) < bars || BarsCalculated(g_hEmaMid) < bars ||
+       BarsCalculated(g_hEmaSlow) < bars || BarsCalculated(g_hAdx) < bars ||
+       BarsCalculated(g_hRsi) < bars || BarsCalculated(g_hAtr) < bars))
+     {
+      info = "indicators are still calculating";
       return false;
      }
    atr = atrBuf[0];
@@ -506,6 +528,21 @@ bool ReadSignal(int &direction, double &atr, string &info)
       direction = 1;
    else if(downTrend && strong && rsiShort && trigShort)
       direction = -1;
+
+   // Funnel: how many bars pass each filter in turn
+   g_cntRead++;
+   if(upTrend || downTrend)
+     {
+      g_cntTrend++;
+      if(strong)
+        {
+         g_cntAdx++;
+         if(upTrend ? rsiLong : rsiShort)
+            g_cntRsi++;
+        }
+     }
+   if(direction != 0)
+      g_cntSignals++;
 
    bool rsiOk  = upTrend ? rsiLong : rsiShort;
    bool trigOk = upTrend ? trigLong : trigShort;
@@ -641,7 +678,7 @@ bool OpenTrade(const int direction, const double atr, const string info)
    if(mode != SYMBOL_TRADE_MODE_FULL &&
       !(isBuy && mode == SYMBOL_TRADE_MODE_LONGONLY) && !(!isBuy && mode == SYMBOL_TRADE_MODE_SHORTONLY))
      {
-      Log(side + " signal skipped: the broker does not allow this direction on the symbol now");
+      LogProblem(side + " signal skipped: the broker does not allow this direction on the symbol now");
       return true;
      }
 
@@ -662,7 +699,7 @@ bool OpenTrade(const int direction, const double atr, const string info)
    double maxSpread = (MaxSpreadPoints > 0) ? MaxSpreadPoints * _Point : slDist * AutoSpreadPercentOfSL / 100.0;
    if(maxSpread > 0.0 && spread > maxSpread + _Point * 0.1)
      {
-      Log(StringFormat("%s signal skipped: spread %.0f points is above the limit of %.0f",
+      LogProblem(StringFormat("%s signal skipped: spread %.0f points is above the limit of %.0f",
                        side, spread / _Point, maxSpread / _Point));
       return true;
      }
@@ -671,7 +708,7 @@ bool OpenTrade(const int direction, const double atr, const string info)
    double minDist = SymbolInfoInteger(_Symbol, SYMBOL_TRADE_STOPS_LEVEL) * _Point;
    if(sl <= 0.0 || tp <= 0.0 || slDist - spread <= minDist || MathAbs(tp - price) <= minDist)
      {
-      Log(side + " signal skipped: SL or TP is closer than the broker's minimum stop distance");
+      LogProblem(side + " signal skipped: SL or TP is closer than the broker's minimum stop distance");
       return true;
      }
 
@@ -681,7 +718,7 @@ bool OpenTrade(const int direction, const double atr, const string info)
    string why  = "";
    if(!CalculateLots(type, price, sl, lots, why))
      {
-      Log(side + " signal NOT traded: " + why);
+      LogProblem(side + " signal NOT traded: " + why);
       return true;
      }
 
@@ -695,6 +732,7 @@ bool OpenTrade(const int direction, const double atr, const string info)
 
    if(sent && (code == TRADE_RETCODE_DONE || code == TRADE_RETCODE_DONE_PARTIAL || code == TRADE_RETCODE_PLACED))
      {
+      g_cntOrders++;
       Log(StringFormat("%s %s lots at %s, SL %s, TP %s, risk %.2f %s | %s", side,
                        DoubleToString(lots, VolumeDigits(SymbolInfoDouble(_Symbol, SYMBOL_VOLUME_STEP))),
                        DoubleToString(g_trade.ResultPrice() > 0.0 ? g_trade.ResultPrice() : price, _Digits),
@@ -703,7 +741,7 @@ bool OpenTrade(const int direction, const double atr, const string info)
       return true;
      }
 
-   Log(StringFormat("%s order failed (attempt %d): %u %s", side, g_sendTries, code,
+   LogProblem(StringFormat("%s order failed (attempt %d): %u %s", side, g_sendTries, code,
                     g_trade.ResultRetcodeDescription()));
 
    // Retry only clear refusals. After a timeout or lost connection the order may
